@@ -1,34 +1,45 @@
 use std::iter;
 
-use wgpu::{
-    BlendState, Buffer, ColorTargetState, ColorWrites, CurrentSurfaceTexture, Device, ExperimentalFeatures, Features, FragmentState, FrontFace, IndexFormat, Instance, InstanceDescriptor, Label, Limits, MemoryHints, MultisampleState, PipelineCompilationOptions, PipelineLayoutDescriptor, PolygonMode, PowerPreference, PrimitiveState, PrimitiveTopology, Queue, RenderPassColorAttachment, RenderPassDescriptor, RenderPipeline, RenderPipelineDescriptor, RequestAdapterOptions, Surface, SurfaceColorSpace, SurfaceConfiguration, SurfaceTarget, TextureAspect, TextureFormat, TextureUsages, TextureViewDescriptor, Trace, VertexState, util::{self, BufferInitDescriptor}, wgt::{CommandEncoderDescriptor, DeviceDescriptor, QueueDescriptor}};
+use wgpu::util::{self, BufferInitDescriptor};
+use wgpu::wgt::{CommandEncoderDescriptor, DeviceDescriptor, QueueDescriptor};
 
 use crate::mesh::{Vertex, INDICES, VERTICES};
 
-pub struct RenderEngine {
-    device: Device,
-    config: SurfaceConfiguration,
-    format: TextureFormat,
-    surface: Surface<'static>,
-    queue: Queue,
-    pipeline: RenderPipeline,
+#[repr(C)]
+#[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
+struct Uniforms {
+    offset: [f32; 4]
+}
 
-    vertex_buffer: Buffer,
-    index_buffer: Buffer,
+pub struct RenderEngine {
+    frame: u32, // counting the frames, using this in uniform buffer
+
+    device: wgpu::Device,
+    config: wgpu::SurfaceConfiguration,
+    format: wgpu::TextureFormat,
+    surface: wgpu::Surface<'static>,
+    queue: wgpu::Queue,
+    pipeline: wgpu::RenderPipeline,
+
+    bind_group: wgpu::BindGroup,
+
+    uniform_buffer: wgpu::Buffer,
+    vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
 }
 
 impl RenderEngine {
     pub async fn new(
-        window: impl Into<SurfaceTarget<'static>>,
+        window: impl Into<wgpu::SurfaceTarget<'static>>,
         width: u32,
         height: u32,
     ) -> RenderEngine {
-        let instance = Instance::new(InstanceDescriptor::new_without_display_handle().with_env());
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle().with_env());
 
         let surface = instance.create_surface(window).unwrap();
 
-        let adapter = instance.request_adapter(&RequestAdapterOptions {
-            power_preference: PowerPreference::default(),
+        let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::default(),
             force_fallback_adapter: false,
             compatible_surface: Some(&surface),
             ..Default::default()
@@ -37,15 +48,15 @@ impl RenderEngine {
         let (device, queue) = {
             adapter.request_device(&DeviceDescriptor {
                 label: Some("WGPU device"),
-                required_features: Features::default(),
-                required_limits: Limits {
+                required_features: wgpu::Features::default(),
+                required_limits: wgpu::Limits {
                     max_texture_dimension_2d: 4096,
-                    ..Limits::downlevel_defaults()
+                    ..wgpu::Limits::downlevel_defaults()
                 },
                 default_queue: QueueDescriptor { label: Some("Default queue") },
-                experimental_features: ExperimentalFeatures::disabled(),
-                memory_hints: MemoryHints::default(),
-                trace: Trace::default()
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
+                memory_hints: wgpu::MemoryHints::default(),
+                trace: wgpu::Trace::default()
             }).await.expect("failed to request device!")
         };
 
@@ -57,10 +68,10 @@ impl RenderEngine {
             .find(|f| !f.has_srgb_suffix())
             .unwrap_or(surface_capabilities.formats[0]);
 
-        let config = SurfaceConfiguration {
-            usage: TextureUsages::RENDER_ATTACHMENT,
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
-            color_space: SurfaceColorSpace::default(),
+            color_space: wgpu::SurfaceColorSpace::default(),
             width,
             height,
             present_mode: surface_capabilities.present_modes[0],
@@ -76,48 +87,82 @@ impl RenderEngine {
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
 
-        let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Bind group layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Pipeline layout"),
-            bind_group_layouts: &[],
+            bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
 
-        let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Render pipeline"),
             layout: Some(&pipeline_layout),
-            vertex: VertexState {
+            vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
-                compilation_options: PipelineCompilationOptions::default(),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[Some(Vertex::desc())],
             },
-            primitive: PrimitiveState {
-                topology: PrimitiveTopology::TriangleList,
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
                 strip_index_format: None,
-                front_face: FrontFace::Cw,
+                front_face: wgpu::FrontFace::Cw,
                 cull_mode: None,
                 unclipped_depth: false,
-                polygon_mode: PolygonMode::Fill,
+                polygon_mode: wgpu::PolygonMode::Fill,
                 conservative: false,
             },
             depth_stencil: None,
-            multisample: MultisampleState {
+            multisample: wgpu::MultisampleState {
                 count: 1,
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
-            fragment: Some(FragmentState {
+            fragment: Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("fs_main"),
-                compilation_options: PipelineCompilationOptions::default(),
-                targets: &[Some(ColorTargetState {
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: Some(BlendState::ALPHA_BLENDING),
-                    write_mask: ColorWrites::ALL,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
             multiview_mask: None,
             cache: None,
+        });
+
+        let initial_uniforms = Uniforms { offset: [0.0; 4] };
+
+        let uniform_buffer = util::DeviceExt::create_buffer_init(
+            &device,
+            &BufferInitDescriptor {
+                label: Some("Uniform buffer"),
+                contents: bytemuck::bytes_of(&initial_uniforms),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            }
+        );
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Bind group"),
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            }],
         });
 
         let vertex_buffer = util::DeviceExt::create_buffer_init(
@@ -139,30 +184,38 @@ impl RenderEngine {
         );
         
        RenderEngine {
-            device,
-            config,
-            format,
-            surface,
-            queue,
-            pipeline,
-            vertex_buffer,
-            index_buffer,
-        }
+           frame: 0,
+           device,
+           config,
+           format,
+           surface,
+           queue,
+           pipeline,
+
+           bind_group,
+
+           uniform_buffer,
+           vertex_buffer,
+           index_buffer,
+       }
     }
 
-    pub fn render_frame(&self) {
+    pub fn render_frame(&mut self) {
+        let x = (self.frame as f32 * 0.02).sin() * 0.3;
+        self.frame += 1;
+
         let surface_texture = match self.surface.get_current_texture() {
-            CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
-            CurrentSurfaceTexture::Suboptimal(surface_texture) => surface_texture,
+            wgpu::CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
+            wgpu::CurrentSurfaceTexture::Suboptimal(surface_texture) => surface_texture,
             _ => panic!("todo")
         };
 
-        let surface_texture_view = surface_texture.texture.create_view(&TextureViewDescriptor {
-            label: Label::default(),
+        let surface_texture_view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor {
+            label: wgpu::Label::default(),
             format: Some(self.format),
             dimension: None,
             usage: None,
-            aspect: TextureAspect::default(),
+            aspect: wgpu::TextureAspect::default(),
             base_mip_level: 0,
             mip_level_count: None,
             base_array_layer: 0,
@@ -175,9 +228,12 @@ impl RenderEngine {
         });
 
         {
-            let mut render_pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            let uniforms = Uniforms { offset: [x, x, 0.0, 0.0] };
+            self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
+
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Render Pass"),
-                color_attachments: &[Some(RenderPassColorAttachment {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &surface_texture_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -198,8 +254,11 @@ impl RenderEngine {
             });
 
             render_pass.set_pipeline(&self.pipeline);
+            render_pass.set_bind_group(0, &self.bind_group, &[]);
+
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+
             render_pass.draw_indexed(0..12, 0, 0..1);
         }
 
