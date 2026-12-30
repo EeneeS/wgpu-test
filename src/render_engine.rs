@@ -77,13 +77,13 @@ impl RenderEngine {
         });
 
         let pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            label: None,
+            label: Some("Pipeline layout"),
             bind_group_layouts: &[],
             immediate_size: 0,
         });
 
         let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
-            label: None,
+            label: Some("Render pipeline"),
             layout: Some(&pipeline_layout),
             vertex: VertexState {
                 module: &shader,
