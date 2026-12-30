@@ -92,8 +92,8 @@ impl RenderEngine {
                 buffers: &[Some(Vertex::desc())],
             },
             primitive: PrimitiveState {
-                topology: PrimitiveTopology::TriangleStrip,
-                strip_index_format: Some(IndexFormat::Uint16),
+                topology: PrimitiveTopology::TriangleList,
+                strip_index_format: None,
                 front_face: FrontFace::Cw,
                 cull_mode: None,
                 unclipped_depth: false,
@@ -200,7 +200,7 @@ impl RenderEngine {
             render_pass.set_pipeline(&self.pipeline);
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-            render_pass.draw_indexed(0..3, 0, 0..1);
+            render_pass.draw_indexed(0..12, 0, 0..1);
         }
 
         self.queue.submit(iter::once(encoder.finish()));
