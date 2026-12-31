@@ -1,5 +1,5 @@
 struct Uniforms {
-    offset: vec4<f32>,
+    data: vec4<f32>, // offset_x, offset_y, width, height
 };
 
 struct VertexInput {
@@ -21,8 +21,15 @@ fn vs_main(
     var out: VertexOutput;
     out.color = model.color;
 
-    let pos = model.position + vec3<f32>(settings.offset.xy, 0.0);
-    out.clip_position = vec4<f32>(pos, 1.0);
+    let offset = settings.data.xy;
+    let screen = settings.data.zw;
+
+    let px = model.position.xy + offset; // position is now in pixels
+
+    let ndc_x = (px.x / screen.x) * 2.0 - 1.0;
+    let ndc_y = 1.0 - (px.y / screen.y) * 2.0; // 0,0 at top-left
+
+    out.clip_position = vec4<f32>(ndc_x, ndc_y, model.position.z, 1.0);
     
     return out;
 }

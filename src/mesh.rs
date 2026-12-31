@@ -27,39 +27,9 @@ impl Vertex {
 }
 
 pub const VERTICES: &[Vertex] = &[
-    Vertex { // 0
-        position: [-0.25, 0.25, 0.0],
-        color: [1.0, 0.0, 0.0],
-    },
-    Vertex { // 1
-        position: [0.25, 0.25, 0.0],
-        color: [1.0, 0.0, 0.0],
-    },
-    Vertex { // 2
-        position: [0.25, -0.25, 0.0],
-        color: [1.0, 0.0, 0.0],
-    },
-    Vertex { // 3
-        position: [-0.25, -0.25, 0.0],
-        color: [1.0, 0.0, 0.0],
-    },
-
-    Vertex { // 4
-        position: [-0.5, 0.5, 0.0],
-        color: [1.0, 1.0, 0.0],
-    },
-    Vertex { // 5
-        position: [0.5, 0.5, 0.0],
-        color: [1.0, 1.0, 0.0],
-    },
-    Vertex { // 6
-        position: [0.5, -0.5, 0.0],
-        color: [1.0, 1.0, 0.0],
-    },
-    Vertex { // 7
-        position: [-0.5, -0.5, 0.0],
-        color: [1.0, 1.0, 0.0],
-    },
+    Vertex { position: [300.0,  80.0, 0.0], color: [1.0, 0.0, 0.0] },
+    Vertex { position: [250.0, 180.0, 0.0], color: [0.0, 1.0, 0.0] },
+    Vertex { position: [350.0, 180.0, 0.0], color: [0.0, 0.0, 1.0] },
 ];
 
-pub const INDICES: &[u16] = &[0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
+pub const INDICES: &[u16] = &[0, 1, 2];

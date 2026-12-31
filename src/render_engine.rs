@@ -8,11 +8,11 @@ use crate::mesh::{Vertex, INDICES, VERTICES};
 #[repr(C)]
 #[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniforms {
-    offset: [f32; 4]
+    data: [f32; 4] // offset_x, offset_y, width, height
 }
 
 pub struct RenderEngine {
-    frame: u32, // counting the frames, using this in uniform buffer
+    frame: u32, // counting the frames, using this in uniform buffer for animation
 
     device: wgpu::Device,
     config: wgpu::SurfaceConfiguration,
@@ -145,7 +145,7 @@ impl RenderEngine {
             cache: None,
         });
 
-        let initial_uniforms = Uniforms { offset: [0.0; 4] };
+        let initial_uniforms = Uniforms { data: [0.0, 0.0, width as f32, height as f32] };
 
         let uniform_buffer = util::DeviceExt::create_buffer_init(
             &device,
@@ -207,7 +207,7 @@ impl RenderEngine {
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
             wgpu::CurrentSurfaceTexture::Suboptimal(surface_texture) => surface_texture,
-            _ => panic!("todo")
+            _ => panic!("not handling other cases => POC")
         };
 
         let surface_texture_view = surface_texture.texture.create_view(&wgpu::TextureViewDescriptor {
@@ -228,7 +228,7 @@ impl RenderEngine {
         });
 
         {
-            let uniforms = Uniforms { offset: [x, x, 0.0, 0.0] };
+            let uniforms = Uniforms { data: [x, 0.0, self.config.width as f32, self.config.height as f32] };
             self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
 
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -259,7 +259,7 @@ impl RenderEngine {
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
 
-            render_pass.draw_indexed(0..12, 0, 0..1);
+            render_pass.draw_indexed(0..3, 0, 0..1);
         }
 
         self.queue.submit(iter::once(encoder.finish()));
@@ -269,7 +269,10 @@ impl RenderEngine {
     pub fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width;
         self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+
+        if width != 0 && height != 0 {
+            self.surface.configure(&self.device, &self.config);
+        } 
     }
 
 }

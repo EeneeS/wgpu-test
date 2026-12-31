@@ -60,6 +60,5 @@ impl ApplicationHandler for App {
             _ => ()
         }
 
-        window.request_redraw();
     }
 }
